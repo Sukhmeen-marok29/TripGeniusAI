@@ -1,0 +1,41 @@
+.tg-hero {
+    background: linear-gradient(120deg, #0f172a 0%, #1e3a5f 60%, #0f766e 100%);
+    color: #ffffff;
+    padding: 1.5rem 1.75rem;
+    border-radius: 14px;
+    margin-bottom: 1rem;
+}
+.tg-hero h1 {
+    margin: 0 0 0.35rem 0;
+    font-size: 1.8rem;
+}
+.tg-hero p {
+    margin: 0;
+    color: #e2e8f0;
+    font-size: 0.98rem;
+}
+.tg-card {
+    border: 1px solid #e2e8f0;
+    border-radius: 12px;
+    padding: 1rem 1.1rem;
+    background: #ffffff;
+    margin-bottom: 0.85rem;
+}
+.tg-badge-live {
+    display: inline-block;
+    background: #dcfce7;
+    color: #166534;
+    font-size: 0.78rem;
+    font-weight: 600;
+    padding: 0.15rem 0.55rem;
+    border-radius: 999px;
+}
+.tg-badge-est {
+    display: inline-block;
+    background: #fef3c7;
+    color: #92400e;
+    font-size: 0.78rem;
+    font-weight: 600;
+    padding: 0.15rem 0.55rem;
+    border-radius: 999px;
+}
