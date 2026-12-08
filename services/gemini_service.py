@@ -258,7 +258,7 @@ class GeminiService:
             payload,
             origin=origin,
             destination=dest,
-            route_service=RouteService(),
+            route_service=None,
         )
 
     def generate_trip_plan(
@@ -304,7 +304,7 @@ Return {num_days} DayItinerary objects inside TripPlanOutput, numbered 1 to {num
                 payload,
                 origin=str(inputs.get("starting_city") or ""),
                 destination=str(inputs.get("destination") or ""),
-                route_service=RouteService(),
+                route_service=None,
             )
             for d in payload.get("days") or []:
                 d["estimated_daily_cost_inr"] = compute_day_estimated_cost_inr(d, inputs)
