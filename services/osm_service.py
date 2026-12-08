@@ -22,7 +22,7 @@ class OSMPlacesService:
         dietary_filter: str = "No restriction",
         limit: int = 10,
     ) -> dict[str, Any]:
-        clean_dest = destination.strip()
+        clean_dest = (destination or "").strip()
         key = make_cache_key(
             "osm_dest",
             {
@@ -30,6 +30,8 @@ class OSMPlacesService:
                 "cat": category,
                 "diet": dietary_filter,
                 "limit": limit,
+                "lat": round(float(lat), 3) if lat is not None else None,
+                "lng": round(float(lng), 3) if lng is not None else None,
             },
         )
         cached = self.cache.get(key)
@@ -44,28 +46,28 @@ class OSMPlacesService:
         if category == "hotel":
             query_text = f"hotels in {clean_dest}"
         elif category == "restaurant":
-            diet_prefix = (
-                f"{dietary_filter} "
-                if dietary_filter and dietary_filter not in ("No restriction", "Non-vegetarian")
-                else ""
-            )
-            query_text = f"{diet_prefix}restaurants in {clean_dest}".strip()
+            query_text = f"restaurants in {clean_dest}"
         else:
             query_text = f"tourist attractions in {clean_dest}"
 
         items: list[dict[str, Any]] = []
         seen: set[str] = set()
 
-        # 1. Fast free search via OpenStreetMap Nominatim
         try:
+            params: dict[str, Any] = {
+                "q": query_text,
+                "format": "json",
+                "addressdetails": 1,
+                "limit": min(25, limit * 2),
+            }
+            if lat is not None and lng is not None:
+                delta = 0.08
+                params["viewbox"] = f"{float(lng) - delta},{float(lat) + delta},{float(lng) + delta},{float(lat) - delta}"
+                params["bounded"] = 0
+
             resp = requests.get(
                 self.NOMINATIM_URL,
-                params={
-                    "q": query_text,
-                    "format": "json",
-                    "addressdetails": 1,
-                    "limit": min(20, limit * 2),
-                },
+                params=params,
                 headers=headers,
                 timeout=12,
             )
@@ -103,7 +105,7 @@ class OSMPlacesService:
                         "address": short_addr,
                         "lat": p_lat,
                         "lng": p_lng,
-                        "cuisine": row.get("type", "Restaurant").replace("_", " ").title(),
+                        "cuisine": row.get("type", category.title()).replace("_", " ").title(),
                         "diet_veg": "Not listed",
                         "diet_vegan": "Not listed",
                         "opening_hours": "Not listed on OSM search",
@@ -128,7 +130,6 @@ class OSMPlacesService:
             self.cache.set(key, result)
             return result
 
-        # 2. Fallback to Overpass if coordinates exist and Nominatim returned empty
         if lat is not None and lng is not None:
             tag_filter = {
                 "hotel": 'nwr["tourism"~"hotel|hostel|guest_house|resort"]',

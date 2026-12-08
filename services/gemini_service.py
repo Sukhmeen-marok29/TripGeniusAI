@@ -1,5 +1,7 @@
 import json
 import time
+import re 
+from services.route_service import RouteService, haversine_km
 from typing import Any, TypeVar
 from google import genai
 from google.genai import types
@@ -18,7 +20,72 @@ PER_NIGHT_ESTIMATE_INR: dict[str, float] = {
     "Premium hotel": 6500.0,
     "Luxury hotel": 12000.0,
 }
+def _normalize_itinerary_distances(
+        self,
+        itinerary_dict: dict[str, Any],
+        origin: str = "",
+        destination: str = "",
+        route_service: RouteService | None = None,
+    ) -> dict[str, Any]:
+        days = itinerary_dict.get("days") or []
+        if not days:
+            return itinerary_dict
 
+        intercity_km: float | None = None
+        if origin.strip() and destination.strip() and origin.strip().lower() != destination.strip().lower() and route_service is not None:
+            o_geo = route_service.geocode_place(origin.strip())
+            d_geo = route_service.geocode_place(destination.strip())
+            if o_geo and d_geo:
+                straight = haversine_km(o_geo["lat"], o_geo["lng"], d_geo["lat"], d_geo["lng"])
+                # Mountain/highway winding factor ~1.5x straight-line distance
+                intercity_km = round(max(10.0, straight * 1.5), 1)
+
+        origin_l = origin.strip().lower()
+        dest_l = destination.strip().lower()
+
+        for day_idx, day in enumerate(days):
+            for slot in ("morning", "afternoon", "evening"):
+                act = day.get(slot)
+                if not isinstance(act, dict):
+                    continue
+                title = str(act.get("title") or "").lower()
+                location = str(act.get("location") or "").lower()
+                raw_dist = str(act.get("distance_from_previous") or "").strip()
+
+                num_match = re.search(r"(\d+(?:\.\d+)?)", raw_dist)
+                dist_val = float(num_match.group(1)) if num_match else 0.0
+
+                is_intercity = (
+                    day_idx == 0
+                    and slot == "morning"
+                    and (
+                        (origin_l and origin_l in title)
+                        or "travel from" in title
+                        or "drive from" in title
+                        or "journey" in title
+                        or "highway" in location
+                    )
+                )
+                is_hotel_or_local = (
+                    "check-in" in title
+                    or "check in" in title
+                    or "hotel" in title
+                    or "stroll" in title
+                    or "mall road" in title
+                )
+
+                if is_intercity:
+                    if dist_val <= 1.0 and intercity_km is not None:
+                        act["distance_from_previous"] = f"{intercity_km:.0f} km (est.)"
+                    elif dist_val <= 1.0:
+                        act["distance_from_previous"] = "Intercity transit (see Transport tab)"
+                elif is_hotel_or_local and dist_val > 25.0:
+                    # Prevent intercity distance from leaking onto local hotel check-in
+                    act["distance_from_previous"] = "2 km"
+                elif dist_val == 0.0 and not is_intercity:
+                    act["distance_from_previous"] = "1 km"
+
+        return itinerary_dict
 
 def compute_day_estimated_cost_inr(day: dict[str, Any], inputs: dict[str, Any]) -> float:
     travellers = max(1, int(inputs.get("adults") or 1) + int(inputs.get("children") or 0))

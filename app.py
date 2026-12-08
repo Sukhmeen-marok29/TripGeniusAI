@@ -108,7 +108,7 @@ elif selected_section == "Plan Your Trip":
 elif selected_section == "AI-Generated Itinerary":
     render_itinerary_page(state, gemini_service)
 elif selected_section == "Hotel Finder":
-    render_hotels_page(state)
+    render_hotels_page(state, hotel_service, route_service=route_service)
 elif selected_section == "Flight and Transportation":
     render_transport_page(state, flight_service)
 elif selected_section == "Restaurants":
@@ -160,7 +160,10 @@ elif selected_section == "Saved Trips":
                 "weather": state.get("weather"),
             }
             ok, msg = store.save_trip(doc)
-            st.success(msg) if ok else st.error(msg)
+            if ok:
+                st.success(msg)
+            else:
+                st.error(msg)
 elif selected_section == "Interactive Map":
     st.header("Interactive Map & Route Tracker")
     dest = ((state.get("inputs") or {}).get("destination")) or ""

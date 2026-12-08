@@ -104,18 +104,23 @@ class AppConfig:
 
 
 def get_config() -> AppConfig:
-    primary = os.getenv("GEMINI_MODEL", "gemini-2.5-flash").strip() or "gemini-2.5-flash"
-    fallbacks_raw = os.getenv("GEMINI_FALLBACK_MODELS", "gemini-2.5-flash-lite,gemini-2.0-flash")
-    fallbacks = tuple(m.strip() for m in fallbacks_raw.split(",") if m.strip() and m.strip() != primary)
+    primary = (os.getenv("GEMINI_MODEL") or "gemini-3.5-flash-lite").strip()
+    fallbacks_raw = (
+        os.getenv("GEMINI_FALLBACK_MODELS")
+        or "gemini-3.8-flash,gemini-3.5-flash-lite"
+    )
+    fallbacks = tuple(
+        m.strip() for m in fallbacks_raw.split(",") if m.strip()
+    )
     return AppConfig(
-        gemini_api_key=os.getenv("GEMINI_API_KEY", "").strip(),
+        gemini_api_key=(os.getenv("GEMINI_API_KEY") or "").strip(),
         gemini_model=primary,
         gemini_fallback_models=fallbacks,
-        amadeus_client_id=os.getenv("AMADEUS_CLIENT_ID", "").strip(),
-        amadeus_client_secret=os.getenv("AMADEUS_CLIENT_SECRET", "").strip(),
-        amadeus_hostname=os.getenv("AMADEUS_HOSTNAME", "test").strip() or "test",
-        google_maps_api_key=os.getenv("GOOGLE_MAPS_API_KEY", "").strip(),
-        mongodb_uri=os.getenv("MONGODB_URI", "").strip(),
-        mongodb_db_name=os.getenv("MONGODB_DB_NAME", "tripgenius_ai").strip() or "tripgenius_ai",
-        cache_ttl_seconds=int(os.getenv("CACHE_TTL_SECONDS", "900")),
+        amadeus_client_id=(os.getenv("AMADEUS_CLIENT_ID") or "").strip(),
+        amadeus_client_secret=(os.getenv("AMADEUS_CLIENT_SECRET") or "").strip(),
+        amadeus_hostname=(os.getenv("AMADEUS_HOSTNAME") or "test").strip() or "test",
+        google_maps_api_key=(os.getenv("GOOGLE_MAPS_API_KEY") or "").strip(),
+        mongodb_uri=(os.getenv("MONGODB_URI") or "").strip(),
+        mongodb_db_name=(os.getenv("MONGODB_DB_NAME") or "tripgenius_ai").strip() or "tripgenius_ai",
+        cache_ttl_seconds=int((os.getenv("CACHE_TTL_SECONDS") or "900").strip() or "900"),
     )
