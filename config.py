@@ -104,23 +104,34 @@ class AppConfig:
 
 
 def get_config() -> AppConfig:
-    primary = (os.getenv("GEMINI_MODEL") or "gemini-3.5-flash-lite").strip()
+    primary = (_get_secret("GEMINI_MODEL") or "gemini-3.5-flash-lite").strip()
     fallbacks_raw = (
-        os.getenv("GEMINI_FALLBACK_MODELS")
+        _get_secret("GEMINI_FALLBACK_MODELS")
         or "gemini-4-hydrogen,gemini-3.8-flash"
     )
     fallbacks = tuple(
         m.strip() for m in fallbacks_raw.split(",") if m.strip()
     )
     return AppConfig(
-        gemini_api_key=(os.getenv("GEMINI_API_KEY") or "").strip(),
+        gemini_api_key=_get_secret("GEMINI_API_KEY"),
         gemini_model=primary,
         gemini_fallback_models=fallbacks,
-        amadeus_client_id=(os.getenv("AMADEUS_CLIENT_ID") or "").strip(),
-        amadeus_client_secret=(os.getenv("AMADEUS_CLIENT_SECRET") or "").strip(),
-        amadeus_hostname=(os.getenv("AMADEUS_HOSTNAME") or "test").strip() or "test",
-        google_maps_api_key=(os.getenv("GOOGLE_MAPS_API_KEY") or "").strip(),
-        mongodb_uri=(os.getenv("MONGODB_URI") or "").strip(),
-        mongodb_db_name=(os.getenv("MONGODB_DB_NAME") or "tripgenius_ai").strip() or "tripgenius_ai",
-        cache_ttl_seconds=int((os.getenv("CACHE_TTL_SECONDS") or "900").strip() or "900"),
+        amadeus_client_id=_get_secret("AMADEUS_CLIENT_ID"),
+        amadeus_client_secret=_get_secret("AMADEUS_CLIENT_SECRET"),
+        amadeus_hostname=(_get_secret("AMADEUS_HOSTNAME") or "test").strip() or "test",
+        google_maps_api_key=_get_secret("GOOGLE_MAPS_API_KEY"),
+        mongodb_uri=_get_secret("MONGODB_URI"),
+        mongodb_db_name=_get_secret("MONGODB_DB_NAME") or "tripgenius_ai",
+        cache_ttl_seconds=int((_get_secret("CACHE_TTL_SECONDS") or "900").strip() or "900"),
     )
+def _get_secret(key: str, default: str = "") -> str:
+    val = os.getenv(key)
+    if val and val.strip():
+        return val.strip()
+    try:
+        import streamlit as st
+        if key in st.secrets:
+            return str(st.secrets[key]).strip()
+    except Exception:
+        pass
+    return default    
