@@ -107,7 +107,7 @@ def get_config() -> AppConfig:
     primary = (os.getenv("GEMINI_MODEL") or "gemini-3.5-flash-lite").strip()
     fallbacks_raw = (
         os.getenv("GEMINI_FALLBACK_MODELS")
-        or "gemini-4-hydrogen,gemini-3.8-flash-lite"
+        or "gemini-4-hydrogen,gemini-3.8-flash"
     )
     fallbacks = tuple(
         m.strip() for m in fallbacks_raw.split(",") if m.strip()
