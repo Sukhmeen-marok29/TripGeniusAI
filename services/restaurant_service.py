@@ -1,4 +1,8 @@
+from __future__ import annotations
+
+import json
 from typing import Any
+
 from config import AppConfig
 from services.maps_service import MapsService
 from services.osm_service import OSMPlacesService
@@ -6,10 +10,70 @@ from utils.helpers import utc_now_iso
 
 
 class RestaurantService:
-    def __init__(self, config: AppConfig, maps_service: MapsService) -> None:
+    def __init__(
+        self,
+        config: AppConfig,
+        maps_service: MapsService,
+        gemini_service: Any = None,
+    ) -> None:
         self.config = config
         self.maps_service = maps_service
         self.osm_service = OSMPlacesService(maps_service.cache)
+        self.gemini_service = gemini_service
+
+    def _gemini_restaurant_fallback(
+        self,
+        destination: str,
+        food_preference: str = "No restriction",
+        limit: int = 8,
+    ) -> list[dict[str, Any]]:
+        if self.gemini_service is None or not hasattr(self.gemini_service, "chat_with_context"):
+            return []
+
+        diet_note = (
+            f" suitable for '{food_preference}' diners"
+            if food_preference and food_preference != "No restriction"
+            else ""
+        )
+        prompt = (
+            f"List up to {limit} well-known real restaurants or popular local eateries in "
+            f"{destination}{diet_note}. Return ONLY a valid JSON array of objects with keys: "
+            "name, location, cuisine, price_range, opening_hours."
+        )
+        try:
+            res = self.gemini_service.chat_with_context(prompt, {})
+            text = (res.get("text") or "").strip() if isinstance(res, dict) else ""
+            start, end = text.find("["), text.rfind("]")
+            if start == -1 or end == -1:
+                return []
+            parsed = json.loads(text[start : end + 1])
+            if not isinstance(parsed, list):
+                return []
+
+            items: list[dict[str, Any]] = []
+            for row in parsed[:limit]:
+                if not isinstance(row, dict) or not row.get("name"):
+                    continue
+                items.append(
+                    {
+                        "name": str(row["name"]).strip(),
+                        "location": str(row.get("location") or destination).strip(),
+                        "rating": "N/A (AI)",
+                        "review_count": 0,
+                        "cuisine": str(row.get("cuisine") or "Local & Multi-Cuisine").strip(),
+                        "dietary_filter": food_preference,
+                        "price_range": str(row.get("price_range") or "Estimated").strip(),
+                        "opening_hours": str(row.get("opening_hours") or "Varies").strip(),
+                        "facilities": ["AI-suggested place (verify hours & availability)"],
+                        "lat": None,
+                        "lng": None,
+                        "website_or_map": "",
+                        "source": "Google Gemini (Fallback — Estimated)",
+                    }
+                )
+            return items
+        except Exception:
+            return []
 
     def search_restaurants(
         self,
@@ -96,9 +160,32 @@ class RestaurantService:
                 }
             )
 
+        if restaurants:
+            return {
+                "available": True,
+                "restaurants": restaurants,
+                "source": osm_res.get("source", "OpenStreetMap (Free)"),
+                "last_updated": utc_now_iso(),
+                "message": osm_res.get("message", ""),
+            }
+
+        fallback_restaurants = self._gemini_restaurant_fallback(
+            destination=clean_dest,
+            food_preference=food_preference,
+            limit=8,
+        )
+        if fallback_restaurants:
+            return {
+                "available": True,
+                "restaurants": fallback_restaurants,
+                "source": "Google Gemini (Fallback — Estimated)",
+                "last_updated": utc_now_iso(),
+                "message": "OSM servers timed out or returned no matches; showing AI-assisted restaurant suggestions.",
+            }
+
         return {
-            "available": osm_res.get("available", False),
-            "restaurants": restaurants,
+            "available": False,
+            "restaurants": [],
             "source": osm_res.get("source", "OpenStreetMap (Free)"),
             "last_updated": utc_now_iso(),
             "message": osm_res.get("message", ""),
