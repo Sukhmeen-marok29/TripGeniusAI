@@ -1,4 +1,5 @@
 from typing import Any
+
 from config import BUDGET_CATEGORIES
 from database.models import BudgetBreakdown
 from utils.helpers import utc_now_iso
@@ -13,6 +14,45 @@ DEFAULT_SHARES: dict[str, float] = {
     "Shopping": 0.07,
     "Emergency expenses": 0.05,
 }
+
+
+def _as_dict(obj: Any) -> dict[str, Any]:
+    if obj is None:
+        return {}
+    if isinstance(obj, dict):
+        return obj
+    if hasattr(obj, "model_dump") and callable(obj.model_dump):
+        dumped = obj.model_dump()
+        return dumped if isinstance(dumped, dict) else {}
+    return {
+        k: getattr(obj, k)
+        for k in dir(obj)
+        if not k.startswith("_") and not callable(getattr(obj, k))
+    }
+
+
+def _to_float(val: Any, default: float = 0.0) -> float:
+    if val is None or isinstance(val, bool):
+        return default
+    if isinstance(val, (int, float)):
+        return float(val)
+    try:
+        cleaned = str(val).replace("₹", "").replace(",", "").strip()
+        return float(cleaned) if cleaned else default
+    except (ValueError, TypeError):
+        return default
+
+
+def _iter_slot_activities(slot_val: Any) -> list[dict[str, Any]]:
+    if slot_val is None:
+        return []
+    if isinstance(slot_val, (list, tuple)):
+        items: list[dict[str, Any]] = []
+        for entry in slot_val:
+            items.extend(_iter_slot_activities(entry))
+        return items
+    as_d = _as_dict(slot_val)
+    return [as_d] if as_d else []
 
 
 def compute_budget_breakdown(
@@ -33,25 +73,45 @@ def compute_budget_breakdown(
     allocations = {cat: round(budget * DEFAULT_SHARES[cat], 2) for cat in BUDGET_CATEGORIES}
 
     # Estimate category expenses transparently from itinerary + optional API quotes
-    itinerary_days = (itinerary_dict or {}).get("days") or []
+    itinerary_days = _as_dict(itinerary_dict).get("days") or []
     sightseeing_est = 0.0
     activities_est = 0.0
     food_est = 0.0
     local_transport_est = 0.0
 
-    if itinerary_days:
-        for d in itinerary_days:
+    if isinstance(itinerary_days, list) and itinerary_days:
+        for raw_day in itinerary_days:
+            d = _as_dict(raw_day)
             for slot_key in ("morning", "afternoon", "evening"):
-                for act in d.get(slot_key) or []:
-                    fee = float(act.get("estimated_entrance_fee_inr") or 0.0)
-                    title_l = (act.get("title") or "").lower()
-                    if any(k in title_l for k in ("trek", "raft", "safari", "paragliding", "climb", "tour", "class", "workshop", "boat")):
+                for act in _iter_slot_activities(d.get(slot_key)):
+                    fee = _to_float(act.get("estimated_entrance_fee_inr"), 0.0)
+                    title_l = str(act.get("title") or "").lower()
+                    if any(
+                        k in title_l
+                        for k in (
+                            "trek",
+                            "raft",
+                            "safari",
+                            "paragliding",
+                            "climb",
+                            "tour",
+                            "class",
+                            "workshop",
+                            "boat",
+                        )
+                    ):
                         activities_est += fee
                     else:
                         sightseeing_est += fee
-            for r in d.get("restaurants") or []:
-                food_est += float(r.get("estimated_meal_cost_inr") or 0.0) * safe_travellers
-            local_transport_est += max(300.0 * safe_travellers, float(d.get("estimated_daily_cost_inr") or 0.0) * 0.15)
+
+            restaurants = d.get("restaurants")
+            if isinstance(restaurants, list):
+                for raw_r in restaurants:
+                    r = _as_dict(raw_r)
+                    food_est += _to_float(r.get("estimated_meal_cost_inr"), 0.0) * safe_travellers
+
+            day_cost = _to_float(d.get("estimated_daily_cost_inr"), 0.0)
+            local_transport_est += max(300.0 * safe_travellers, day_cost * 0.15)
     else:
         # Baseline per-day estimate when itinerary is not yet generated
         daily_base = 1200.0 if "Budget travel" in prefs else 2200.0
